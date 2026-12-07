@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="FLOODY RIVERING — Sri Lankan river water level, rainfall and flood situation monitoring dashboard. Demo build prepared for Department of Irrigation / DMC data integration.">
+<meta name="theme-color" content="#050810">
+<title>FLOODY RIVERING — Sri Lanka River & Flood Monitoring</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ======================= TOP BAR ======================= -->
+<header class="topbar" id="top">
+  <a class="brand" href="#home" aria-label="FLOODY RIVERING — back to top">
+    <span class="brand-mark" aria-hidden="true">
+      <i data-lucide="waves"></i>
+    </span>
+    <span class="brand-text">
+      <strong>FLOODY RIVERING</strong>
+      <small>Sri Lanka River Monitoring</small>
+    </span>
+  </a>
+
+  <nav class="mainnav" id="mainnav" aria-label="Primary">
+    <a href="#home" class="navlink is-active">Home</a>
+    <a href="#monitoring" class="navlink">Live Monitoring</a>
+    <a href="#rivers" class="navlink">River Levels</a>
+    <a href="#rainfall" class="navlink">Rainfall</a>
+    <a href="#alerts" class="navlink">Flood Alerts</a>
+    <a href="#about" class="navlink">About Us</a>
+  </nav>
+
+  <div class="topbar-right">
+    <div class="feed-state" title="Data feed state">
+      <span class="led led-amber" id="feedLed" aria-hidden="true"></span>
+      <span class="feed-label" id="feedLabel">SNAPSHOT&nbsp;FEED</span>
+    </div>
+    <div class="clock" role="timer" aria-label="Sri Lanka time">
+      <span class="clock-time" id="clockTime">--:--:--</span>
+      <span class="clock-date" id="clockDate">—</span>
+    </div>
+    <button class="navtoggle" id="navToggle" aria-label="Open menu" aria-expanded="false" aria-controls="mainnav">
+      <i data-lucide="menu"></i>
+    </button>
+  </div>
+</header>
+
+<!-- ======================= ALERT TICKER ======================= -->
+<div class="ticker" aria-label="Situation ticker">
+  <div class="ticker-track" id="tickerTrack"><!-- filled by JS (duplicated for seamless loop) --></div>
+</div>
+
+<main>
+<!-- ======================= HERO / HOME ======================= -->
+<section class="hero" id="home">
+  <div class="hero-bg" aria-hidden="true"></div>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="led led-cyan pulse" aria-hidden="true"></span>RIVER · RAINFALL · FLOOD SITUATION — SRI LANKA</p>
+      <h1>Monitoring Rivers.<br><span class="grad">Protecting Lives.</span></h1>
+      <p class="lede">
+        FLOODY RIVERING tracks water levels and rainfall at nine major river gauging stations —
+        from Kitulgala in the hills to Nagalagam Street at the edge of Colombo — and turns them
+        into clear, colour-coded flood status for everyone downstream.
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="#monitoring"><i data-lucide="activity"></i>Open Live Monitoring</a>
+        <a class="btn btn-ghost" href="#alerts"><i data-lucide="siren"></i>Flood Alerts</a>
+      </div>
+    </div>
+
+    <div class="hero-panel glass" aria-label="Network status summary">
+      <div class="hero-panel-head">
+        <span class="pill"><span class="led led-cyan pulse" aria-hidden="true"></span>NETWORK STATUS</span>
+        <span class="mono faint" id="snapshotAge">—</span>
+      </div>
+      <div class="hero-stats" id="heroStats"><!-- stat tiles injected by JS --></div>
+      <div class="hero-featured" id="heroFeatured"><!-- featured station gauge injected by JS --></div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="demo-strip" role="note">
+      <i data-lucide="flask-conical"></i>
+      <div>
+        <strong>Demonstration build — snapshot data.</strong>
+        All readings shown are a frozen snapshot captured <span class="mono">7 Dec 2026, 13:05 IST (+05:30)</span>
+        from public Department of Irrigation gauge feeds. Flood thresholds are the official station marks.
+        This dashboard is <em>not</em> a live warning service — always follow the
+        <a href="https://www.dmc.gov.lk/" target="_blank" rel="noopener">Disaster Management Centre</a>.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= LIVE MONITORING (control center) ======================= -->
+<section class="section" id="monitoring">
+  <div class="wrap">
+    <header class="sec-head">
+      <span class="sec-index mono">01</span>
+      <div>
+        <h2>Live Monitoring</h2>
+        <p class="sec-sub">Station watchlist · live map · situation rail</p>
+      </div>
+      <span class="pill pill-right"><span class="led led-cyan pulse" aria-hidden="true"></span>CONTROL&nbsp;CENTER</span>
+    </header>
+
+    <div class="control-grid">
+      <!-- Left: station watchlist -->
+      <aside class="watchlist glass" aria-label="Station watchlist">
+        <div class="panel-title"><i data-lucide="list-video"></i>STATION WATCHLIST</div>
+        <ul class="watchlist-items" id="watchlist"><!-- injected by JS --></ul>
+        <div class="panel-foot faint mono" id="watchlistFoot">9 stations reporting</div>
+      </aside>
+
+      <!-- Center: map -->
+      <div class="map-panel glass">
+        <div class="panel-title row">
+          <span><i data-lucide="map"></i>MONITORING STATIONS — SRI LANKA</span>
+          <span class="legend-dots" aria-hidden="true">
+            <span class="dot" style="--c:var(--normal)"></span>Normal
+            <span class="dot" style="--c:var(--alert)"></span>Alert
+          </span>
+        </div>
+        <div id="map" role="application" aria-label="Interactive map of river monitoring stations"></div>
+      </div>
+
+      <!-- Right: situation rail -->
+      <aside class="rail glass" aria-label="Situation rail">
+        <div class="panel-title"><i data-lucide="siren"></i>SITUATION RAIL</div>
+        <div id="railAlerts"><!-- injected by JS --></div>
+        <div class="rail-note faint">
+          System-generated from the demo snapshot. Not an official DMC warning.
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= RIVER LEVELS ======================= -->
+<section class="section" id="rivers">
+  <div class="wrap">
+    <header class="sec-head">
+      <span class="sec-index mono">02</span>
+      <div>
+        <h2>River Levels</h2>
+        <p class="sec-sub">Nine gauging stations · official flood marks in metres</p>
+      </div>
+      <span class="pill pill-right"><i data-lucide="ruler"></i>METRES&nbsp;(m)</span>
+    </header>
+
+    <div class="status-legend glass" role="list" aria-label="Water level status legend">
+      <div class="legend-title"><i data-lucide="info"></i>STATUS SYSTEM</div>
+      <div class="legend-items" role="listitem">
+        <span class="lg lg-normal"><i data-lucide="circle-check-big"></i>Normal</span>
+        <span class="lg lg-alert"><i data-lucide="triangle-alert"></i>Alert</span>
+        <span class="lg lg-minor"><i data-lucide="octagon-alert"></i>Minor Flood</span>
+        <span class="lg lg-major"><i data-lucide="siren"></i>Major Flood</span>
+        <span class="lg lg-critical"><i data-lucide="skull"></i>Critical</span>
+      </div>
+    </div>
+
+    <div class="station-grid" id="stationGrid"><!-- station cards injected by JS --></div>
+  </div>
+</section>
+
+<!-- ======================= RAINFALL ======================= -->
+<section class="section" id="rainfall">
+  <div class="wrap">
+    <header class="sec-head">
+      <span class="sec-index mono">03</span>
+      <div>
+        <h2>Rainfall</h2>
+        <p class="sec-sub">Observed 24-hour totals from Irrigation Dept / Met Dept gauges in the snapshot</p>
+      </div>
+      <span class="pill pill-right"><i data-lucide="cloud-rain"></i>MILLIMETRES&nbsp;(mm)</span>
+    </header>
+
+    <div class="rain-cards" id="rainCards"><!-- rainfall cards injected by JS --></div>
+
+    <div class="chart-duo">
+      <div class="chart-card glass">
+        <div class="panel-title row">
+          <span><i data-lucide="chart-column"></i>24-HOUR RAINFALL BY STATION</span>
+          <span class="faint mono">SNAPSHOT</span>
+        </div>
+        <div class="chart-box"><canvas id="rain24Chart"></canvas></div>
+      </div>
+      <div class="chart-card glass">
+        <div class="panel-title row">
+          <span><i data-lucide="chart-line"></i>7-DAY RAINFALL TREND</span>
+          <span class="faint mono">DEMO SERIES</span>
+        </div>
+        <div class="chart-box"><canvas id="rain7Chart"></canvas></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= FLOOD ALERTS ======================= -->
+<section class="section" id="alerts">
+  <div class="wrap">
+    <header class="sec-head">
+      <span class="sec-index mono">04</span>
+      <div>
+        <h2>Flood Alerts</h2>
+        <p class="sec-sub">Threshold-based situation cards derived from the current snapshot</p>
+      </div>
+      <span class="pill pill-right"><i data-lucide="siren"></i>0 OFFICIAL WARNINGS ISSUED</span>
+    </header>
+
+    <div class="alert-grid" id="alertGrid"><!-- alert cards injected by JS --></div>
+
+    <div class="alert-info">
+      <div class="info-card glass">
+        <div class="panel-title"><i data-lucide="shield-alert"></i>WHAT EACH LEVEL MEANS</div>
+        <ul class="info-list">
+          <li><span class="lg lg-alert">Alert</span> River reached the alert mark — move valuables up and charge your phone.</li>
+          <li><span class="lg lg-minor">Minor Flood</span> Water is spilling over low ground — expect inundation of low-lying areas.</li>
+          <li><span class="lg lg-major">Major Flood</span> Move to safety — significant flooding of nearby areas is underway.</li>
+        </ul>
+      </div>
+      <div class="info-card glass">
+        <div class="panel-title"><i data-lucide="radio-tower"></i>OFFICIAL WARNING CHANNELS</div>
+        <ul class="info-list links">
+          <li><a href="https://www.dmc.gov.lk/index.php?option=com_dmcreports&view=reports&Itemid=277&limit=0&lang=en" target="_blank" rel="noopener"><i data-lucide="external-link"></i>Disaster Management Centre — River Water Level & Flood Warnings</a></li>
+          <li><a href="https://www.irrigation.gov.lk/" target="_blank" rel="noopener"><i data-lucide="external-link"></i>Department of Irrigation — Hydrology & Disaster Management</a></li>
+          <li><a href="http://www.meteo.gov.lk/" target="_blank" rel="noopener"><i data-lucide="external-link"></i>Department of Meteorology — rainfall & weather forecasts</a></li>
+        </ul>
+        <div class="emergency">
+          <span class="mono">EMERGENCY</span>
+          <strong>117</strong> DMC &nbsp;·&nbsp; <strong>119</strong> Police &nbsp;·&nbsp; <strong>110</strong> Ambulance / Fire
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= DATA VISUALIZATION ======================= -->
+<section class="section" id="charts">
+  <div class="wrap">
+    <header class="sec-head">
+      <span class="sec-index mono">05</span>
+      <div>
+        <h2>Water Level Analytics</h2>
+        <p class="sec-sub">24-hour level history with official flood marks · station trend comparison</p>
+      </div>
+      <div class="station-select">
+        <label for="stationSelect" class="faint mono">STATION</label>
+        <select id="stationSelect"></select>
+      </div>
+    </header>
+
+    <div class="chart-duo">
+      <div class="chart-card glass">
+        <div class="panel-title row">
+          <span><i data-lucide="chart-line"></i><span id="levelChartTitle">24-HOUR WATER LEVEL</span></span>
+          <span class="faint mono">DEMO HISTORY</span>
+        </div>
+        <div class="chart-box tall"><canvas id="levelChart"></canvas></div>
+      </div>
+      <div class="chahart-card glass">
+        <div class="panel-title row">
+          <span><i data-lucide="chart-column"></i>RISING / FALLING BY STATION</span>
+          <span class="faint mono">3-HOUR CHANGE (m)</span>
+        </div>
+        <div class="chart-box tall"><canvas id="trendChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= ABOUT ======================= -->
+<section class="section" id="about">
+  <div class="wrap about-grid">
+    <div class="about-copy">
+      <header class="sec-head">
+        <span class="sec-index mono">06</span>
+        <div>
+          <h2>About Us</h2>
+          <p class="sec-sub">An independent monitoring project built for public awareness</p>
+        </div>
+      </header>
+      <p>
+        FLOODY RIVERING is a Sri Lankan river monitoring platform. It collects water level and
+        rainfall readings from gauging stations across the island and presents them as one clear,
+        colour-coded picture of flood risk — designed for families, responders and journalists
+        who need to understand the situation in seconds.
+      </p>
+      <p>
+        The dashboard is built integration-first: every value flows through a single data-source
+        layer, so official real-time feeds can be plugged in without touching the interface.
+      </p>
+      <ul class="about-points">
+        <li><i data-lucide="gauge"></i>Official station flood marks (alert / minor / major) from Department of Irrigation gauge publications.</li>
+        <li><i data-lucide="satellite-dish"></i>Architecture ready for HMIS, DMC and Met Department live feeds.</li>
+        <li><i data-lucide="accessibility"></i>Plain-language status system, high-contrast colours, fully responsive.</li>
+      </ul>
+    </div>
+
+    <div class="about-panel glass">
+      <div class="panel-title"><i data-lucide="server"></i>DATA ARCHITECTURE</div>
+      <ol class="arch-list">
+        <li><strong>DataSource layer</strong><span>One interface — <code>getStations()</code> — feeds the whole UI. Today it serves a labelled snapshot.</span></li>
+        <li><strong>Future: HMIS feed</strong><span>Department of Irrigation Hydrological Monitoring &amp; Information System (hourly gauge readings).</span></li>
+        <li><strong>Future: DMC warnings</strong><span>Official flood warning bulletins rendered in the alerts section — never generated locally.</span></li>
+        <li><strong>Future: Met Dept rainfall</strong><span>Observed and forecast rainfall for catchment-aware alerting.</span></li>
+      </ol>
+      <div class="rail-note faint">Transparency rule: when live data is unavailable, values are labelled DEMO DATA and the capture timestamp is always shown.</div>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ======================= FOOTER ======================= -->
+<footer class="footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="#home">
+        <span class="brand-mark" aria-hidden="true"><i data-lucide="waves"></i></span>
+        <span class="brand-text"><strong>FLOODY RIVERING</strong><small>Monitoring Rivers. Protecting Lives.</small></span>
+      </a>
+      <p class="faint">Independent demo dashboard for river &amp; flood monitoring in Sri Lanka.<br>Not an official warning service. In an emergency call <strong>117</strong>.</p>
+    </div>
+    <nav class="footer-links" aria-label="Footer">
+      <button class="footerlink" data-modal="modal-about"><i data-lucide="info"></i>About Project</button>
+      <button class="footerlink" data-modal="modal-sources"><i data-lucide="database"></i>Data Sources</button>
+      <button class="footerlink" data-modal="modal-contact"><i data-lucide="mail"></i>Contact</button>
+      <button class="footerlink" data-modal="modal-privacy"><i data-lucide="lock"></i>Privacy Policy</button>
+    </nav>
+  </div>
+  <div class="wrap footer-base faint mono">
+    <span>© 2026 FLOODY RIVERING · DEMO BUILD · BASEMAP © ESRI & CONTRIBUTORS</span>
+    <a href="#top" class="totop">Back to top <i data-lucide="arrow-up"></i></a>
+  </div>
+</footer>
+
+<!-- ======================= MODALS ======================= -->
+<div class="modal" id="modal-about" role="dialog" aria-modal="true" aria-labelledby="modal-about-title" hidden>
+  <div class="modal-card glass" role="document">
+    <button class="modal-close" data-close aria-label="Close dialog"><i data-lucide="x"></i></button>
+    <h3 id="modal-about-title"><i data-lucide="info"></i>About Project</h3>
+    <p>FLOODY RIVERING is a demonstration river monitoring dashboard for Sri Lanka, covering nine gauging stations on the Kelani Ganga, Gurugoda Oya, Kalu Ganga, Gin Ganga, Nilwala Ganga and Mahaweli Ganga.</p>
+    <p>Its goals: make official-style river data readable at a glance, colour-code flood status against real station thresholds, and provide an integration-ready front end for Department of Irrigation, DMC and Met Department feeds.</p>
+    <p class="faint">This build displays a labelled snapshot from 7 Dec 2026. It is not an official warning service.</p>
+  </div>
+</div>
+
+<div class="modal" id="modal-sources" role="dialog" aria-modal="true" aria-labelledby="modal-sources-title" hidden>
+  <div class="modal-card glass" role="document">
+    <button class="modal-close" data-close aria-label="Close dialog"><i data-lucide="x"></i></button>
+    <h3 id="modal-sources-title"><i data-lucide="database"></i>Data Sources</h3>
+    <ul class="info-list links">
+      <li><a href="https://www.dmc.gov.lk/" target="_blank" rel="noopener"><i data-lucide="external-link"></i>Disaster Management Centre (DMC) — official flood warnings</a></li>
+      <li><a href="https://www.irrigation.gov.lk/web/index.php?option=com_content&view=article&id=27&Itemid=128&lang=en" target="_blank" rel="noopener"><i data-lucide="external-link"></i>Department of Irrigation — Hydrology &amp; Disaster Management division</a></li>
+      <li><a href="http://www.meteo.gov.lk/" target="_blank" rel="noopener"><i data-lucide="external-link"></i>Department of Meteorology — rainfall observations</a></li>
+      <li><a href="https://waterlevels.lk/" target="_blank" rel="noopener"><i data-lucide="external-link"></i>waterlevels.lk — public gauge mirror used for this demo snapshot</a></li>
+      <li><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"><i data-lucide="external-link"></i>OpenStreetMap — map data · CARTO — dark basemap tiles</a></li>
+    </ul>
+    <p class="faint">Station flood marks (alert / minor / major) are the official published thresholds for each gauge.</p>
+  </div>
+</div>
+
+<div class="modal" id="modal-contact" role="dialog" aria-modal="true" aria-labelledby="modal-contact-title" hidden>
+  <div class="modal-card glass" role="document">
+    <button class="modal-close" data-close aria-label="Close dialog"><i data-lucide="x"></i></button>
+    <h3 id="modal-contact-title"><i data-lucide="mail"></i>Contact</h3>
+    <p>For flood emergencies contact the DMC on <strong>117</strong>. For project feedback, use the form below — it validates and stores your message locally in this browser only (demo build, no server).</p>
+    <form id="contactForm" novalidate>
+      <div class="field">
+        <label for="cfName">Name</label>
+        <input id="cfName" name="name" type="text" autocomplete="name" required minlength="2">
+        <span class="field-err" data-err="name">Please enter your name (2+ characters).</span>
+      </div>
+      <div class="field">
+        <label for="cfEmail">Email</label>
+        <input id="cfEmail" name="email" type="email" autocomplete="email" required>
+        <span class="field-err" data-err="email">Please enter a valid email address.</span>
+      </div>
+      <div class="field">
+        <label for="cfMsg">Message</label>
+        <textarea id="cfMsg" name="message" rows="4" required minlength="10"></textarea>
+        <span class="field-err" data-err="message">Please write at least 10 characters.</span>
+      </div>
+      <button class="btn btn-primary" type="submit"><i data-lucide="send"></i>Save message locally</button>
+      <p class="form-status" id="contactStatus" role="status"></p>
+    </form>
+  </div>
+</div>
+
+<div class="modal" id="modal-privacy" role="dialog" aria-modal="true" aria-labelledby="modal-privacy-title" hidden>
+  <div class="modal-card glass" role="document">
+    <button class="modal-close" data-close aria-label="Close dialog"><i data-lucide="x"></i></button>
+    <h3 id="modal-privacy-title"><i data-lucide="lock"></i>Privacy Policy</h3>
+    <p>This demo dashboard runs entirely in your browser. It sets no tracking cookies and sends no personal data to a server.</p>
+    <ul class="info-list">
+      <li>Contact-form messages are stored in your browser's <code>localStorage</code> only, for the duration of this demo.</li>
+      <li>Map tiles are loaded from CARTO/OpenStreetMap servers, which receive standard request data (IP address) needed to serve the tiles.</li>
+      <li>Fonts and chart/mapping libraries load from public CDNs (Google Fonts, unpkg, jsdelivr), which likewise receive standard request data.</li>
+    </ul>
+    <p class="faint">If integrated with official live feeds in the future, only the data needed to display readings will be requested.</p>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
